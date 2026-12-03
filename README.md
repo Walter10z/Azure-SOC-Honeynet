@@ -8,7 +8,7 @@ I built a small honeynet in Azure, exposed it to the internet, and sent its logs
 
 - **Before hardening:** 236 Sentinel incidents and 70,163 malicious network flows allowed in.
 - **After hardening:** 0 incidents and 0 malicious flows. Syslog events dropped from 3,048 to 1.
-- **The fix:** lock the network security groups (NSGs) down to my admin workstation, protect the other resources with their built-in firewalls, and use Private Endpoints instead of public ones.
+- **The fix:** I locked the network security groups (NSGs) down to my admin workstation, protected the other resources with their built-in firewalls, and switched to Private Endpoints.
 
 ## Contents
 
@@ -24,7 +24,7 @@ I built a small honeynet in Azure, exposed it to the internet, and sent its logs
 
 ## Overview
 
-I deployed a deliberately insecure environment in Azure and collected its logs in a Log Analytics workspace. Microsoft Sentinel used those logs to build attack maps, trigger alerts and create incidents. I measured the environment for one period while it was exposed, applied security controls, and measured it again for 24 hours.
+I deployed a deliberately insecure environment in Azure and collected its logs in a Log Analytics workspace. Microsoft Sentinel used those logs to build attack maps, trigger alerts, and create incidents. I measured the environment for one period while it was exposed, applied security controls, and measured it again for 24 hours.
 
 These are the metrics I tracked:
 
@@ -56,12 +56,15 @@ In the "before" phase, everything was open to the internet. The VMs' NSGs and bu
 ## Attack Maps Before Hardening
 
 ![Attack map before hardening: failed RDP logons against the Windows VMs](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/3e373354-30aa-467e-a68d-2cc4a23e3ce4)
+
 *Failed RDP authentication attempts against the Windows VMs.*
 
 ![Attack map before hardening: failed SSH logons against the Linux VM](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/6def3b3e-2bec-482b-bd96-c608cb164b90)
+
 *Failed SSH authentication attempts against the Linux VM.*
 
 ![Attack map before hardening: malicious traffic allowed through the NSG](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/7c446a52-6ec7-46f3-8fee-3dab83e58980)
+
 *Malicious traffic allowed in through the NSGs.*
 
 ## Hardening Steps
@@ -104,16 +107,16 @@ The "before" window was longer than the "after" window, so the raw percentages a
 ## Lessons Learned
 
 - **Exposed resources get attacked.** While open to the internet, the honeynet let in 70,163 malicious flows, and Sentinel opened 236 incidents.
-- **Network controls give the biggest return.** Restricting the NSGs to one admin IP stopped the internet-facing attacks: zero malicious flows, zero incidents and zero failed logons from outside.
+- **Network controls give the biggest return.** Restricting the NSGs to one admin IP stopped the internet-facing attacks: zero malicious flows, zero incidents, and zero failed logons from outside.
 - **Public endpoints are attack surface too.** Private Endpoints take services such as Key Vault and Storage off the public internet.
 - **Normalize before comparing.** Measurement windows of different lengths make raw counts misleading, so compare rates per hour.
 - **Real use would add noise.** If regular users had been working in the environment, the "after" period would likely have shown more events and alerts.
 
 ## Skills Demonstrated
 
-- Microsoft Sentinel: attack maps, alerts and incidents
+- Microsoft Sentinel: attack maps, alerts, and incidents
 - Log Analytics workspace configuration and log ingestion
-- Azure networking: VNets, NSGs and Private Endpoints
+- Azure networking: VNets, NSGs, and Private Endpoints
 - Microsoft Defender for Cloud
 - Windows and Linux log analysis
 - Cloud hardening and measuring security outcomes
