@@ -1,82 +1,119 @@
 # Building a SOC + Honeynet in Azure (Live Traffic)
-![Azure_SOC Honeynet](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/d371ffbf-afe9-4ade-917b-0ab902250ce4)
 
+![Azure SOC honeynet overview](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/d371ffbf-afe9-4ade-917b-0ab902250ce4)
 
-## Introduction
+## TL;DR
 
-In the course of this project, I constructed a compact honeynet within the Azure platform and brought in log sources from diverse origins into a Log Analytics workspace. Subsequently, Microsoft Sentinel was employed to construct attack maps, initiate alerts, and formulate incidents based on the ingested logs. I gauged certain security metrics within the vulnerable environment for a duration of 24 hours, implemented a set of security controls to fortify the environment, re-evaluated metrics for an additional 24 hours, and present the outcomes below. The metrics to be presented include:
+I built a small honeynet in Azure, exposed it to the internet, and sent its logs to Microsoft Sentinel. Then I hardened it and measured again.
 
-- SecurityEvent (Windows Event Logs)
-- Syslog (Linux Event Logs)
-- SecurityAlert (Log Analytics Alerts Triggered)
-- SecurityIncident (Incidents created by Sentinel)
-- AzureNetworkAnalytics_CL (Malicious Flows allowed into our honeynet)
+- **Before hardening:** 236 Sentinel incidents and 70,163 malicious network flows allowed in.
+- **After hardening:** 0 incidents and 0 malicious flows. Syslog events dropped from 3,048 to 1.
+- **The fix:** lock the network security groups (NSGs) down to my admin workstation, protect the other resources with their built-in firewalls, and use Private Endpoints instead of public ones.
 
-## Architecture Before Hardening / Security Controls
-![Public Internet](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/1d0dc389-7161-44e5-b02f-11e09b94d1ad)
+## Contents
 
+- [Overview](#overview)
+- [Architecture Before Hardening](#architecture-before-hardening)
+- [Attack Maps Before Hardening](#attack-maps-before-hardening)
+- [Hardening Steps](#hardening-steps)
+- [Architecture After Hardening](#architecture-after-hardening)
+- [Attack Maps After Hardening](#attack-maps-after-hardening)
+- [Results](#results)
+- [Lessons Learned](#lessons-learned)
+- [Skills Demonstrated](#skills-demonstrated)
 
-The architecture of the mini honeynet in Azure consists of the following components:
+## Overview
 
-- Virtual Machines (2 windows, 1 linux)
-- Virtual Network (VNet)
-- Network Security Group (NSG)
+I deployed a deliberately insecure environment in Azure and collected its logs in a Log Analytics workspace. Microsoft Sentinel used those logs to build attack maps, trigger alerts and create incidents. I measured the environment for one period while it was exposed, applied security controls, and measured it again for 24 hours.
+
+These are the metrics I tracked:
+
+| Metric | What it measures |
+|---|---|
+| `SecurityEvent` | Windows event logs |
+| `Syslog` | Linux event logs |
+| `SecurityAlert` | Alerts triggered in Log Analytics |
+| `SecurityIncident` | Incidents created by Sentinel |
+| `AzureNetworkAnalytics_CL` | Malicious network flows allowed into the honeynet |
+
+## Architecture Before Hardening
+
+![Architecture before hardening: all resources exposed to the public internet](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/1d0dc389-7161-44e5-b02f-11e09b94d1ad)
+
+The honeynet consisted of:
+
+- 3 virtual machines (2 Windows, 1 Linux)
+- A virtual network (VNet)
+- Network security groups (NSGs)
 - Azure Key Vault
-- Azure Storage Account
-- Log Analytics Workspace
+- An Azure Storage account
+- A Log Analytics workspace
 - Microsoft Sentinel
-- Microsoft Defender
+- Microsoft Defender for Cloud
 
-In the initial "BEFORE" metrics phase, all resources were initially deployed and exposed to the internet. The Virtual Machines had both their Network Security Groups and built-in firewalls configured with broad accessibility, and all other resources were deployed with public endpoints that were visible to the Internet, meaning there was no utilization of Private Endpoints.
+In the "before" phase, everything was open to the internet. The VMs' NSGs and built-in firewalls allowed broad inbound access, and every other resource had a public endpoint. No Private Endpoints were used.
 
-In the subsequent "AFTER" metrics phase, the Network Security Groups underwent reinforcement by blocking ALL traffic, except for that originating from my admin workstation. Additionally, all other resources were safeguarded by their built-in firewalls, and Private Endpoints were utilized for added protection.
+## Attack Maps Before Hardening
 
-## Attack Maps Before Hardening / Security Controls
-![before windows-rdp-auth-fail](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/3e373354-30aa-467e-a68d-2cc4a23e3ce4)<br>
-![before linux-ssh-auth-fail](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/6def3b3e-2bec-482b-bd96-c608cb164b90) <br>
-![before nsg-malicious-allowed-in](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/7c446a52-6ec7-46f3-8fee-3dab83e58980) <br>
+![Attack map before hardening: failed RDP logons against the Windows VMs](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/3e373354-30aa-467e-a68d-2cc4a23e3ce4)
+*Failed RDP authentication attempts against the Windows VMs.*
 
+![Attack map before hardening: failed SSH logons against the Linux VM](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/6def3b3e-2bec-482b-bd96-c608cb164b90)
+*Failed SSH authentication attempts against the Linux VM.*
 
-## Metrics Before Hardening / Security Controls
+![Attack map before hardening: malicious traffic allowed through the NSG](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/7c446a52-6ec7-46f3-8fee-3dab83e58980)
+*Malicious traffic allowed in through the NSGs.*
 
-The following table shows the metrics we measured in our insecure environment for 24 hours:
-Start Time 2024-01-11 06:29:29
-Stop Time 2024-01-12 16:29:29
+## Hardening Steps
 
-| Metric                   | Count
-| ------------------------ | -----
-| SecurityEvent            | 21670
-| Syslog                   | 3048
-| SecurityAlert            | 3
-| SecurityIncident         | 236
-| AzureNetworkAnalytics_CL | 70163
+For the "after" phase, I applied these controls:
 
-## Attack Maps Before Hardening / Security Controls
+1. **Network security groups:** blocked all inbound traffic except from my admin workstation.
+2. **Built-in firewalls:** protected the other resources, such as Key Vault and the Storage account, with their built-in firewalls.
+3. **Private Endpoints:** replaced public endpoints with Private Endpoints, so those resources are no longer reachable from the internet.
 
-```All map queries actually returned no results due to no instances of malicious activity for the 24 hour period after hardening.```
+## Architecture After Hardening
 
-## Architecture After Hardening / Security Controls
-![image](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/e1777d94-5f18-4267-af1b-fe0e6386dfd8)
+![Architecture after hardening: NSGs restricted to the admin workstation and Private Endpoints in place](https://github.com/Walter10z/Azure-SOC-Honeynet/assets/102203609/e1777d94-5f18-4267-af1b-fe0e6386dfd8)
 
+## Attack Maps After Hardening
 
+All of the attack map queries returned **no results** for the 24 hours after hardening. There were no failed RDP or SSH logons from the internet and no malicious flows allowed in.
 
+## Results
 
-## Metrics After Hardening / Security Controls
+| Metric | Before | After | Change |
+|---|---|---|---|
+| `SecurityEvent` (Windows) | 21,670 | 8,922 | −58.8% |
+| `Syslog` (Linux) | 3,048 | 1 | −99.97% |
+| `SecurityAlert` | 3 | 0 | −100% |
+| `SecurityIncident` | 236 | 0 | −100% |
+| `AzureNetworkAnalytics_CL` | 70,163 | 0 | −100% |
 
-The following table shows the metrics we measured in our environment for another 24 hours, but after we have applied security controls:
-Start Time 2024-01-13 18:47:18
-Stop Time	2024-01-14 18:47:18
+**Measurement windows**
 
-| Metric                   | Count
-| ------------------------ | -----
-| SecurityEvent            | 8922
-| Syslog                   | 1
-| SecurityAlert            | 0
-| SecurityIncident         | 0
-| AzureNetworkAnalytics_CL | 0
+| Phase | Start | Stop | Duration |
+|---|---|---|---|
+| Before | 2024-01-11 06:29:29 | 2024-01-12 16:29:29 | 34 hours |
+| After | 2024-01-13 18:47:18 | 2024-01-14 18:47:18 | 24 hours |
 
-## Lessons Learned Report
+The "before" window was longer than the "after" window, so the raw percentages above overstate some drops. Per hour, Windows security events fell from about 637 to about 372, a **42% reduction**. The other metrics fell to zero, or nearly zero, under either measure.
 
-In this project, a small-scale honeynet was set up on Microsoft Azure, and log sources were integrated into a Log Analytics workspace. Microsoft Sentinel was utilized to activate alerts and generate incidents based on the received logs. Furthermore, metrics were assessed in the insecure environment both before implementing security controls and after their application. It is significant to highlight that the implementation of security measures led to a significant reduction in the number of security events and incidents, showcasing their effectiveness.
+**Why Windows events didn't drop to zero:** Windows writes security events for its own local activity, such as service and system logons, whether or not anyone attacks it. The attack map queries for failed RDP logons came back empty after hardening, so the remaining events were not failed logons from the internet.
 
-It is important to mention that if the resources within the network were extensively used by regular users, there is a likelihood that more security events and alerts could have been generated within the 24-hour period following the implementation of the security controls.
+## Lessons Learned
+
+- **Exposed resources get attacked.** While open to the internet, the honeynet let in 70,163 malicious flows, and Sentinel opened 236 incidents.
+- **Network controls give the biggest return.** Restricting the NSGs to one admin IP stopped the internet-facing attacks: zero malicious flows, zero incidents and zero failed logons from outside.
+- **Public endpoints are attack surface too.** Private Endpoints take services such as Key Vault and Storage off the public internet.
+- **Normalize before comparing.** Measurement windows of different lengths make raw counts misleading, so compare rates per hour.
+- **Real use would add noise.** If regular users had been working in the environment, the "after" period would likely have shown more events and alerts.
+
+## Skills Demonstrated
+
+- Microsoft Sentinel: attack maps, alerts and incidents
+- Log Analytics workspace configuration and log ingestion
+- Azure networking: VNets, NSGs and Private Endpoints
+- Microsoft Defender for Cloud
+- Windows and Linux log analysis
+- Cloud hardening and measuring security outcomes
